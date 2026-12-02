@@ -2,11 +2,13 @@
 
 A small personal app in a single HTML file, with three screens:
 
-- **Today** (opens first): one list of what to do now (anything overdue, due today or picked for today), with a box that turns a sentence into a task. `call dentist Thursday 2pm` becomes "Call dentist" on Thursday at 2:00 PM. Add `@label`, `daily`, `weekdays`, `9-10am`, `urgent` or `someday`. Tap a task to edit its day, time, repeat days, label or notes. Next 7 days, Later, No date and Done today sit below, folded.
+- **Today** (opens first): one list of what to do now (anything overdue, due today or picked for today), with a box that turns a sentence into a task. `call dentist Thursday 2pm` becomes "Call dentist" on Thursday at 2:00 PM. Add `@project`, `daily`, `weekdays`, `9-10am`, `urgent` or `someday`. Tap a task to edit its day, time, repeat days, project, sub-tasks or notes. Next 7 days, Later, No date and Done today sit below, folded. Switch the list to **By project** to see each project's open tasks, and to make, rename, color, finish or delete projects.
 - **Clock**: the punch clock, every time entry in the pay period (editable), pay per period and your rate with overtime counted. If you're still clocked in after 12 hours, or since an earlier day, the app asks whether you forgot to clock out (on Today, on Clock and as a red dot on the tab) and lets you type when you stopped.
 - **Calendar**: tasks with a date or time, as a month, 3 days or one day. Pay period starts and hours on the clock show on each day.
 
-Settings (the gear) holds auto-save, backup and restore, and the theme. Projects are just a label on a task.
+**Sub-tasks** show under their task with their own check boxes; add them in the task's sheet. Checking off a task also checks off its open sub-tasks (Undo puts them back).
+
+Settings (the gear) holds auto-save, backup and restore, and the theme.
 
 Your saved data from the earlier, bigger version carries over unchanged: same storage key, same database row. Things that version kept (phases, templates, inbox, XP) stay in your data; this version simply doesn't show them.
 

@@ -158,6 +158,14 @@ textarea.inp { resize: vertical; min-height: 80px; }
 .tl-time { font-weight: 650; font-size: 13px; color: var(--success); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .prio-CRITICAL .tl-title::before, .prio-HIGH .tl-title::before { content: "!"; color: var(--orange); font-weight: 800; margin-right: 5px; }
 .prio-CRITICAL .tl-title::before { content: "!!"; color: var(--danger); }
+.tl-child { padding-left: 44px; border-bottom-style: dashed; }
+.tl-child .chk { width: 18px; height: 18px; }
+.tl-child .tl-main { min-height: 30px; }
+.tl-child .tl-title { font-size: 14px; }
+.swatch input:checked + span { outline: 3px solid var(--fg); outline-offset: 2px; }
+.sub-box { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.tl-sub { padding: 4px 0; gap: 10px; }
+.tl-sub .tl-main { min-height: 32px; }
 details.card > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; cursor: pointer; font-weight: 650; }
 details.card > summary::-webkit-details-marker { display: none; }
 details.card > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted-fg); border-bottom: 2px solid var(--muted-fg); transform: rotate(-45deg); margin-left: auto; transition: transform .15s; }
@@ -269,6 +277,8 @@ details.card[open] > summary { border-bottom: 1px solid var(--border); }
   .tl { padding: 8px 10px 8px 14px; gap: 12px; }
   .tl-main { min-height: 44px; }
   .chk { width: 26px; height: 26px; }
+  .tl-child { padding-left: 50px; }
+  .tl-child .chk { width: 22px; height: 22px; }
   .chk svg { width: 15px; height: 15px; }
   .days label span { min-width: 42px; min-height: 42px; height: auto; font-size: 14px; }
   .seg span { min-height: 38px; padding: 6px 14px; }
@@ -343,6 +353,8 @@ const I = {
   tag: P('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1"/>'),
   sub: P('<path d="M6 3v12a3 3 0 0 0 3 3h9"/><path d="m15 15 3 3-3 3"/>'),
   alert: P('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>'),
+  list: P('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'),
+  edit: P('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
   next: P('<path d="M5 12h14M13 6l6 6-6 6"/>'),
 };
 
@@ -1036,30 +1048,36 @@ function taskLine(t, o = {}) {
   const p = projById(t.projectId), parent = t.parentId && taskById(t.parentId);
   const meta = [];
   if (o.showDay && t.dueDate) meta.push(`<span>${esc(fmtDue(t.dueDate))}</span>`);
-  if (p) meta.push(`<span><i class="dot" style="background:${esc(p.color || "var(--muted-fg)")}"></i>${esc(p.name)}</span>`);
-  if (parent) meta.push(`<span>${I.sub}${esc(parent.title)}</span>`);
+  if (p && !o.child && !o.hideProject) meta.push(`<span><i class="dot" style="background:${esc(p.color || "var(--muted-fg)")}"></i>${esc(p.name)}</span>`);
+  if (parent && !o.child) meta.push(`<span>${I.sub}${esc(parent.title)}</span>`);
+  const kids = childrenOf(t.id);
+  if (kids.length) meta.push(`<span class="num">${I.list}${kids.filter((k) => isClosed(k.status)).length}/${kids.length} sub-tasks</span>`);
   if (t.repeat) meta.push(`<span>${I.repeat}${esc(repeatLabel(t.repeat.days))}</span>`);
   if (t.tags && t.tags.length) meta.push(`<span>${t.tags.map((x) => "#" + esc(x)).join(" ")}</span>`);
   const late = !isClosed(t.status) && t.dueDate && t.dueDate < today();
   const when = `${t.dueTime && !o.showDay ? `<span class="tl-time">${esc(fmtSlot(t))}</span>` : ""}${late ? `<span class="badge late">${esc(fmtDue(t.dueDate))}</span>` : ""}${o.showDay && t.dueTime ? `<span class="tl-time">${esc(fmtTime(t.dueTime))}</span>` : ""}`;
-  return `<div class="tl prio-${isClosed(t.status) ? "" : t.priority} ${isClosed(t.status) ? "is-done" : ""}">
+  const lateKid = !o.child && !isClosed(t.status) ? kids.find((k) => !isClosed(k.status) && k.dueDate && k.dueDate < today()) : null;
+  const subRows = !o.child && !isClosed(t.status) && kids.length ? kids.filter((k) => !isClosed(k.status) || (k.completedAt || "").slice(0, 10) === today()).map((k) => taskLine(k, { child: true, showDay: true })).join("") : "";
+  return `<div class="tl ${o.child ? "tl-child" : ""} prio-${isClosed(t.status) ? "" : t.priority} ${isClosed(t.status) ? "is-done" : ""}">
     <button class="chk" data-act="toggle-done" data-id="${t.id}" aria-label="${isClosed(t.status) ? "Mark not done" : "Mark done"}: ${esc(t.title)}">${I.check}</button>
     <button class="tl-main" data-act="edit" data-id="${t.id}"><span class="tl-title">${esc(t.title)}</span>${meta.length ? `<span class="tl-meta">${meta.join("")}</span>` : ""}</button>
-    ${when ? `<span class="tl-when">${when}</span>` : ""}
-  </div>`;
+    ${when || lateKid ? `<span class="tl-when">${when}${lateKid && !late ? `<span class="badge late">Sub-task late</span>` : ""}</span>` : ""}
+  </div>${subRows}`;
 }
+const childrenOf = (id) => db.tasks.filter((c) => c.parentId === id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
+const isTop = (t) => !t.parentId || !taskById(t.parentId);
 const list = (tasks, o = {}) => `<div class="tlist">${tasks.map((t) => taskLine(t, o)).join("")}</div>`;
 /** Groups for Today. "Now" is what to do now: anything overdue, due today, or picked for today. */
 function todayGroups() {
   const td = today(), week = addDays(td, 7);
-  const open = db.tasks.filter((t) => !isClosed(t.status) && !db.tasks.some((c) => c.parentId === t.id && !isClosed(c.status)));
+  const open = db.tasks.filter((t) => !isClosed(t.status) && isTop(t));
   const now = open.filter((t) => (t.dueDate && t.dueDate <= td) || t.myDay === td)
     .sort((a, b) => Number(!(a.dueDate && a.dueDate < td)) - Number(!(b.dueDate && b.dueDate < td)) || (a.dueDate && a.dueDate < td && b.dueDate < td ? a.dueDate.localeCompare(b.dueDate) : 0) || byTimeThenPrio(a, b));
     const inNow = new Set(now.map((t) => t.id));
   const soon = open.filter((t) => !inNow.has(t.id) && t.dueDate && t.dueDate > td && t.dueDate <= week).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byTimeThenPrio(a, b));
   const later = open.filter((t) => !inNow.has(t.id) && t.dueDate && t.dueDate > week).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byTimeThenPrio(a, b));
   const anytime = open.filter((t) => !inNow.has(t.id) && !t.dueDate).sort((a, b) => PRANK[a.priority] - PRANK[b.priority] || b.createdAt.localeCompare(a.createdAt));
-  const done = db.tasks.filter((t) => (t.completedAt && t.completedAt.slice(0, 10) === td && t.status === "COMPLETED") || (t.repeat && (t.doneDates || []).includes(td) && !isClosed(t.status)))
+  const done = db.tasks.filter((t) => isTop(t)).filter((t) => (t.completedAt && t.completedAt.slice(0, 10) === td && t.status === "COMPLETED") || (t.repeat && (t.doneDates || []).includes(td) && !isClosed(t.status)))
     .map((t) => (isClosed(t.status) ? t : { ...t, status: "COMPLETED", _repeatDone: true }));
   return { now, soon, later, anytime, done };
 }
@@ -1078,20 +1096,58 @@ function viewToday() {
     <input class="inp" id="qa" name="qa" placeholder="Add a task, like &quot;call dentist Thursday 2pm&quot;" aria-label="Add a task" enterkeyhint="done" autocapitalize="sentences">
     <button class="btn btn-primary" type="submit" aria-label="Add task">${I.plus}<span>Add</span></button>
   </form>
-  <div class="qa-preview" id="qa-preview" aria-live="polite"><span class="hint">Type a day, a time, <code>@label</code> or <code>daily</code>. No date means today; add <code>someday</code> to leave it undated.</span></div>
+  <div class="qa-preview" id="qa-preview" aria-live="polite"><span class="hint">Type a day, a time, <code>@project</code> or <code>daily</code>. No date means today; add <code>someday</code> to leave it undated.</span></div>
   ${forgotBanner()}
   <div class="card today-clock">${timeChip}</div>
+  <div class="row"><div class="seg" role="radiogroup" aria-label="Show tasks">${[["day", "By day"], ["project", "By project"]].map(([k, l]) => `<label><input type="radio" name="today-mode" data-act="today-mode" data-mode="${k}" ${todayMode() === k ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
+    ${todayMode() === "project" ? `<button class="btn btn-sm" data-act="project-new" style="margin-left:auto">${I.plus}New project</button>` : ""}</div>
+  ${todayMode() === "project" ? viewByProject() : `
   <section class="card"><div class="card-h"><h2>${esc(longDate(td))}</h2><span class="muted small num">${g.now.length ? plural(g.now.length, "thing") + " to do" : ""}</span></div>
     ${g.now.length ? list(g.now) : `<div class="empty">${g.done.length ? "All done for today. Nice." : "Nothing for today. Add something above."}</div>`}</section>
   ${section("soon", "Next 7 days", g.soon, { showDay: true, open: true })}
   ${section("later", "Later", g.later, { showDay: true })}
   ${section("anytime", "No date", g.anytime)}
-  ${g.done.length ? `<details class="card" data-sec="done" ${ui.open.done ? "open" : ""}><summary>Done today <span class="badge ok num">${g.done.length}</span></summary><div class="tlist">${doneBits}</div></details>` : ""}`;
+  ${g.done.length ? `<details class="card" data-sec="done" ${ui.open.done ? "open" : ""}><summary>Done today <span class="badge ok num">${g.done.length}</span></summary><div class="tlist">${doneBits}</div></details>` : ""}`}`;
+}
+const TODAY_MODE = "command-center-today-mode";
+const todayMode = () => (lsGet(TODAY_MODE) === "project" ? "project" : "day");
+const isOpenProject = (p) => p.status !== "COMPLETED" && p.status !== "CANCELLED";
+function byDue(a, b) { return (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || byTimeThenPrio(a, b); }
+/** Every open project with its open tasks, then tasks with no project. Finished projects fold away at the bottom. */
+function viewByProject() {
+  const open = db.tasks.filter((t) => !isClosed(t.status) && isTop(t));
+  const card = (p, tasks) => `<section class="card"><div class="card-h">
+      ${p ? `<i class="dot" style="background:${esc(p.color || "var(--muted-fg)")}"></i>` : ""}<h2>${esc(p ? p.name : "No project")}</h2><span class="muted small num">${tasks.length ? plural(tasks.length, "open task") : ""}</span>
+      <button class="icon-btn" data-act="add-on" data-project="${p ? p.id : ""}" aria-label="Add a task${p ? " to " + esc(p.name) : ""}" title="Add a task">${I.plus}</button>
+      ${p ? `<button class="icon-btn" data-act="project-edit" data-id="${p.id}" aria-label="Edit project ${esc(p.name)}" title="Rename, color or finish">${I.edit}</button>` : ""}</div>
+    ${tasks.length ? list(tasks.sort(byDue), { showDay: true, hideProject: true }) : `<div class="empty small">No open tasks.</div>`}</section>`;
+  const projects = db.projects.filter(isOpenProject).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+  const loose = open.filter((t) => !projById(t.projectId) || !isOpenProject(projById(t.projectId)));
+  const finished = db.projects.filter((p) => !isOpenProject(p));
+  return projects.map((p) => card(p, open.filter((t) => t.projectId === p.id))).join("") + (loose.length || !projects.length ? card(null, loose) : "") +
+    (finished.length ? `<details class="card" data-sec="finished" ${ui.open.finished ? "open" : ""}><summary>Finished projects <span class="badge num">${finished.length}</span></summary><div class="tlist">${finished.map((p) => `<div class="tl"><i class="dot" style="background:${esc(p.color || "var(--muted-fg)")}"></i><button class="tl-main" data-act="project-edit" data-id="${p.id}"><span class="tl-title">${esc(p.name)}</span></button></div>`).join("")}</div></details>` : "");
+}
+function openProject(id) {
+  const p = id ? projById(id) : { name: "", color: COLORS[db.projects.length % COLORS.length], status: "ACTIVE" };
+  if (!p) return;
+  const n = id ? db.tasks.filter((t) => t.projectId === id).length : 0;
+  openOverlay(`<form class="modal" role="dialog" aria-modal="true" aria-labelledby="pj-h" data-form="project" data-id="${id || ""}" autocomplete="off" style="width:min(460px,100%)">
+    <div class="modal-h"><h2 id="pj-h">${id ? "Edit project" : "New project"}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">${I.x}</button></div>
+    <div class="modal-b">
+      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(p.name)}" required autofocus></label>
+      <div class="field"><span>Color</span><div class="days swatch" role="radiogroup" aria-label="Color">${COLORS.map((c) => `<label><input type="radio" name="color" value="${c}" ${c === p.color ? "checked" : ""}><span style="background:${c};border-color:${c};min-width:36px" aria-label="${c}"></span></label>`).join("")}</div></div>
+      ${id ? `<p class="hint" style="margin:0">${plural(n, "task")} in this project. Deleting the project keeps its tasks, without a project.</p>` : ""}
+    </div>
+    <div class="modal-f">
+      ${id ? `<button type="button" class="btn btn-danger" data-act="project-delete" data-id="${id}" style="margin-right:auto">${I.trash}Delete</button>
+      <button type="button" class="btn" data-act="project-finish" data-id="${id}">${isOpenProject(p) ? "Mark finished" : "Reopen"}</button>` : ""}
+      <button type="submit" class="btn btn-primary">${id ? "Save" : "Create project"}</button>
+    </div></form>`);
 }
 function previewQuickAdd() {
   const box = $("#qa-preview"), inp = $("#qa"); if (!box || !inp) return;
   const text = inp.value.trim();
-  if (!text) { box.innerHTML = `<span class="hint">Type a day, a time, <code>@label</code> or <code>daily</code>. No date means today; add <code>someday</code> to leave it undated.</span>`; return; }
+  if (!text) { box.innerHTML = `<span class="hint">Type a day, a time, <code>@project</code> or <code>daily</code>. No date means today; add <code>someday</code> to leave it undated.</span>`; return; }
   const r = readQuickAdd(text), chips = [];
   chips.push(`<span class="chip">${I.calendar}${r.dueDate ? esc(r.dueDate === today() ? "Today" : shortDate(r.dueDate)) : "No date"}</span>`);
   if (r.dueTime) chips.push(`<span class="chip">${I.clock}${esc(fmtTime(r.dueTime) + (r.endTime ? "–" + fmtTime(r.endTime) : ""))}</span>`);
@@ -1128,9 +1184,12 @@ function openEdit(id, preset = {}) {
       </div>
       <div class="field"><span>Repeats on</span>${dayPicker("ed-day", (t.repeat && t.repeat.days) || [])}</div>
       <div class="grid2 keep">
-        <label class="field"><span>Label</span><input class="inp" name="label" list="labels" value="${esc(p ? p.name : "")}" placeholder="None"><datalist id="labels">${db.projects.map((x) => `<option value="${esc(x.name)}">`).join("")}</datalist></label>
+        <label class="field"><span>Project</span><input class="inp" name="label" list="labels" value="${esc(p ? p.name : "")}" placeholder="None (type a name)"><datalist id="labels">${db.projects.map((x) => `<option value="${esc(x.name)}">`).join("")}</datalist></label>
         <label class="field"><span>Priority</span><select class="inp" name="priority">${opts(PRIORITY, t.priority)}</select></label>
       </div>
+      ${id ? `<div class="field"><span>Sub-tasks</span><div class="sub-box"><div class="tlist" id="sub-list">${subListHtml(id)}</div>
+        <div class="add-inline"><input class="inp" id="sub-new" placeholder="Add a sub-task" aria-label="New sub-task" enterkeyhint="done"><button type="button" class="btn" data-act="add-sub" data-id="${id}">${I.plus}Add</button></div></div></div>`
+        : `<label class="field"><span>Sub-tasks</span><textarea class="inp" name="subs" rows="2" placeholder="One per line (optional)"></textarea></label>`}
       <label class="field"><span>Notes</span><textarea class="inp" name="description" rows="3">${esc(t.description || "")}</textarea></label>
     </div>
     <div class="modal-f">
@@ -1138,6 +1197,22 @@ function openEdit(id, preset = {}) {
       ${!isClosed(t.status) && t.dueDate !== addDays(today(), 1) ? `<button type="button" class="btn" data-act="tomorrow" data-id="${id}">${I.next}Tomorrow</button>` : ""}` : ""}
       <button type="submit" class="btn btn-primary">${id ? "Save" : "Add task"}</button>
     </div></form>`);
+}
+
+function subListHtml(id) {
+  const kids = childrenOf(id);
+  return kids.length ? kids.map((k) => `<div class="tl tl-sub ${isClosed(k.status) ? "is-done" : ""}">
+      <button type="button" class="chk" data-act="toggle-done" data-id="${k.id}" aria-label="${isClosed(k.status) ? "Mark not done" : "Mark done"}: ${esc(k.title)}">${I.check}</button>
+      <span class="tl-main"><span class="tl-title">${esc(k.title)}</span>${k.dueDate ? `<span class="tl-meta"><span>${esc(fmtDue(k.dueDate))}${k.dueTime ? " " + esc(fmtTime(k.dueTime)) : ""}</span></span>` : ""}</span>
+      <button type="button" class="icon-btn" data-act="sub-del" data-id="${k.id}" aria-label="Remove sub-task ${esc(k.title)}">${I.x}</button></div>`).join("")
+    : `<p class="hint" style="margin:4px 0 6px">Break this task into steps. Each one gets its own check box.</p>`;
+}
+function refreshSubs() { const box = $("#sub-list"), f = $('[data-form="edit"]'); if (box && f && f.dataset.id) box.innerHTML = subListHtml(f.dataset.id); }
+function addSub(parentId, title) {
+  const parent = taskById(parentId); if (!parent || !title) return null;
+  const k = newTask({ title: title.charAt(0).toUpperCase() + title.slice(1), parentId, projectId: parent.projectId, priority: parent.priority, order: childrenOf(parentId).length });
+  if (isClosed(parent.status) && !parent.repeat) setStatus(parent, "NOT_STARTED");
+  return k;
 }
 
 /* ---------- Clock and pay ---------- */
@@ -1222,7 +1297,7 @@ function openSettings() {
         <div class="seg" role="radiogroup" aria-label="Theme">${[["system", "Match device"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<label><input type="radio" name="theme" data-theme-pick="${k}" ${theme === k ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
       </section>
       <section class="set-sec"><h3>Quick add</h3>
-        <p class="hint">Days: <code>today</code>, <code>tomorrow</code>, <code>Thursday</code>, <code>next Monday</code>, <code>in 3 days</code>, <code>Dec 20</code>, <code>12/20</code>. Times: <code>2pm</code>, <code>9-10am</code>. Repeats: <code>daily</code>, <code>weekdays</code>, <code>every Mon and Wed</code>. Label: <code>@work</code>. Priority: <code>urgent</code>, <code>high</code>, <code>low</code>. No date means today; <code>someday</code> leaves it undated.</p>
+        <p class="hint">Days: <code>today</code>, <code>tomorrow</code>, <code>Thursday</code>, <code>next Monday</code>, <code>in 3 days</code>, <code>Dec 20</code>, <code>12/20</code>. Times: <code>2pm</code>, <code>9-10am</code>. Repeats: <code>daily</code>, <code>weekdays</code>, <code>every Mon and Wed</code>. Project: <code>@work</code>. Priority: <code>urgent</code>, <code>high</code>, <code>low</code>. No date means today; <code>someday</code> leaves it undated.</p>
       </section>
     </div></div>`);
 }
@@ -1264,7 +1339,7 @@ function downloadJson(data, name) {
   } catch (e) { toast("Download is not available here."); }
 }
 const snap = (t) => JSON.parse(JSON.stringify(t));
-function restoreTask(before) { const t = taskById(before.id); if (t) { for (const k of Object.keys(t)) if (!(k in before)) delete t[k]; Object.assign(t, before); } else db.tasks.push(before); save(); render(); }
+function restoreTask(before, quiet) { const t = taskById(before.id); if (t) { for (const k of Object.keys(t)) if (!(k in before)) delete t[k]; Object.assign(t, before); } else db.tasks.push(before); if (!quiet) { save(); render(); } }
 function tomorrowOf(t) {
   const before = snap(t);
   t.dueDate = addDays(today(), 1); if (t.myDay === today()) t.myDay = null;
@@ -1276,14 +1351,31 @@ const actions = {
   close: () => closeOverlay(),
   settings: () => openSettings(),
   edit: (el) => openEdit(el.dataset.id),
-  "add-on": (el) => openEdit(null, { dueDate: el.dataset.date }),
+  "add-on": (el) => openEdit(null, el.dataset.date ? { dueDate: el.dataset.date } : { projectId: el.dataset.project || null }),
   "toggle-done": (el) => {
     const t = taskById(el.dataset.id); if (!t) return;
-    const before = snap(t);
-    const moved = setStatus(t, isClosed(t.status) ? "NOT_STARTED" : "COMPLETED");
-    save(); render();
-    if (moved) toast(`Done. Next one is ${shortDate(t.dueDate)}`, () => restoreTask(before));
-    else if (t.status === "COMPLETED") toast(`Done: ${t.title}`, () => restoreTask(before));
+    const ids = subtreeIds(t.id), before = ids.map((id) => snap(taskById(id)));
+    const undo = () => { before.forEach((b) => restoreTask(b, true)); save(); render(); refreshSubs(); };
+    const closing = !isClosed(t.status);
+    const moved = setStatus(t, closing ? "COMPLETED" : "NOT_STARTED");
+    if (closing && !moved) for (const id of ids.slice(1)) { const k = taskById(id); if (!isClosed(k.status)) setStatus(k, "COMPLETED"); }
+    // the last open sub-task done: offer to finish the parent too
+    const parent = t.parentId && taskById(t.parentId);
+    save(); render(); refreshSubs();
+    if (moved) toast(`Done. Next one is ${shortDate(t.dueDate)}`, undo);
+    else if (t.status === "COMPLETED") toast(parent && !isClosed(parent.status) && childrenOf(parent.id).every((k) => isClosed(k.status)) ? `All sub-tasks of "${parent.title}" are done` : `Done: ${t.title}`, undo);
+  },
+  "add-sub": (el) => { const inp = $("#sub-new"); const k = addSub(el.dataset.id, inp.value.trim()); if (!k) { inp.focus(); return; } inp.value = ""; save(); render(); refreshSubs(); inp.focus(); },
+  "sub-del": (el) => { const k = taskById(el.dataset.id); if (!k) return; const ids = subtreeIds(k.id), removed = db.tasks.filter((x) => ids.includes(x.id)).map(snap); db.tasks = db.tasks.filter((x) => !ids.includes(x.id)); save(); render(); refreshSubs(); toast(`Removed "${k.title}"`, () => { db.tasks.push(...removed); save(); render(); refreshSubs(); }); },
+  "today-mode": (el) => { lsSet(TODAY_MODE, el.dataset.mode === "project" ? "project" : ""); render(); },
+  "project-new": () => openProject(null),
+  "project-edit": (el) => openProject(el.dataset.id),
+  "project-finish": (el) => { const p = projById(el.dataset.id); if (!p) return; const was = p.status; p.status = isOpenProject(p) ? "COMPLETED" : "ACTIVE"; save(); closeOverlay(); render(); toast(isOpenProject(p) ? `Reopened ${p.name}` : `Finished ${p.name}. It's under Finished projects`, () => { p.status = was; save(); render(); }); },
+  "project-delete": (el) => {
+    const p = projById(el.dataset.id); if (!p) return;
+    confirmBox({ title: `Delete "${p.name}"?`, body: "Its tasks stay, without a project.", label: "Delete project",
+      onYes: () => { const had = db.tasks.filter((t) => t.projectId === p.id).map((t) => t.id); db.tasks.forEach((t) => { if (t.projectId === p.id) { t.projectId = null; t.phaseId = null; } }); db.projects = db.projects.filter((x) => x !== p); save(); render();
+        toast(`Deleted "${p.name}"`, () => { db.projects.push(p); had.forEach((id) => { const t = taskById(id); if (t) t.projectId = p.id; }); save(); render(); }); } });
   },
   tomorrow: (el) => { const t = taskById(el.dataset.id); if (t) tomorrowOf(t); },
   "delete-task": (el) => {
@@ -1358,7 +1450,19 @@ const forms = {
     t.repeat = days.length ? { days, until: (t.repeat && t.repeat.until) || null } : null;
     if (t.repeat) { if (!t.dueDate) t.dueDate = today(); alignRepeat(t); }
     if (t.myDay === today() && t.dueDate && t.dueDate > today()) t.myDay = null;
+    if (isNew) String(fd.get("subs") || "").split("\n").map((x) => x.trim()).filter(Boolean).forEach((x) => addSub(t.id, x));
     save(); closeOverlay(); render(); toast(isNew ? `Added "${t.title}"` : "Saved");
+  },
+  project: (form) => {
+    const name = form.name.value.trim(); if (!name) { form.name.focus(); return; }
+    const color = (form.querySelector("input[name=color]:checked") || {}).value || COLORS[0];
+    const dup = db.projects.find((x) => x.name.toLowerCase() === name.toLowerCase() && x.id !== form.dataset.id);
+    if (dup) { toast(`There's already a project called "${dup.name}".`); form.name.focus(); return; }
+    let p = form.dataset.id && projById(form.dataset.id);
+    if (p) Object.assign(p, { name, color });
+    else { p = projById(labelId(name)); p.color = color; }
+    if (lsGet(TODAY_MODE) !== "project") lsSet(TODAY_MODE, "project");
+    save(); closeOverlay(); render(); toast(form.dataset.id ? "Project saved" : `Created ${p.name}. Add tasks with + or type @${p.name.split(" ")[0].toLowerCase()} in the add box`);
   },
   "pay-setup": () => {
     const amt = Number($("#pay-amount").value);
@@ -1412,6 +1516,7 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (e.key === "Enter" && e.target.id === "sub-new") { e.preventDefault(); $('[data-act="add-sub"]').click(); return; }
   if (e.key === "Escape") { if ($("#overlay-root").innerHTML) { closeOverlay(); e.preventDefault(); } else if (typing) e.target.blur(); return; }
   if (typing || e.metaKey || e.ctrlKey || e.altKey || $("#overlay-root").innerHTML) return;
   if (e.key === "n" || e.key === "N" || e.key === "/") { e.preventDefault(); if (ui.view !== "today") go("today"); $("#qa").focus(); }
