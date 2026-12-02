@@ -1,8 +1,8 @@
 {
   "name": "Command Center",
   "short_name": "Command",
-  "description": "Projects, tasks, calendar and pay in one place.",
-  "start_url": "./#myday",
+  "description": "Today, time clock and pay, and calendar.",
+  "start_url": "./#today",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
