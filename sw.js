@@ -1,6 +1,6 @@
 /* Command Center service worker: network first, so a new deploy shows up on the next open,
    with the last copy kept for opening the Home Screen app with no signal. The save API is never cached. */
-const CACHE = "command-center-v1";
+const CACHE = "command-center-v2";
 const SHELL = ["./", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
